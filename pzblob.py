@@ -86,6 +86,7 @@ def _body_part(r, name, out):
     if not 0.0 <= p["health"] <= 100.0:
         raise Bad("health=%r" % p["health"])
     if p["bandaged"]:
+        p["bandageLife@"] = r.o
         p["bandageLife"] = r.f32()
     p["infectedWound@"] = r.o
     p["infectedWound"] = r.boolean()
@@ -99,15 +100,22 @@ def _body_part(r, name, out):
     for f in ("haveGlass", "getBandageXp", "stitched"):
         p[f + "@"] = r.o
         p[f] = r.boolean()
+    p["stitchTime@"] = r.o
     p["stitchTime"] = r.f32()
     p["getStitchXp"] = r.boolean()
     p["getSplintXp"] = r.boolean()
+    p["fractureTime@"] = r.o
     p["fractureTime"] = r.f32()
+    p["splint@"] = r.o
     p["splint"] = r.boolean()
     if p["splint"]:
+        p["splintFactor@"] = r.o
         p["splintFactor"] = r.f32()
+    p["haveBullet@"] = r.o
     p["haveBullet"] = r.boolean()
+    p["burnTime@"] = r.o
     p["burnTime"] = r.f32()
+    p["needBurnWash@"] = r.o
     p["needBurnWash"] = r.boolean()
     p["lastTimeBurnWash"] = r.f32()
     p["splintItem"] = r.string()
@@ -164,10 +172,16 @@ def parse(buf, off):
     for _ in range(r.count()):            # characterTraits
         r.string()
     r.f32(); r.i32(); r.i32()             # totalXp, level, lastlevel
+    res["xp"] = {}
     for _ in range(r.count()):            # xpMap
-        r.string(); r.f32()
-    for _ in range(r.count()):            # perkList
-        r.string(); r.i32()
+        n = r.string()
+        res["xp"][n] = (r.o, r.f32())
+    res["perks@"] = r.o                   # perkList: count, then name+level pairs
+    res["perks"] = {}
+    for _ in range(r.count()):
+        n = r.string()
+        res["perks"][n] = (r.o, r.i32())
+    res["perksEnd"] = r.o
     for _ in range(r.count()):            # xpMapMultiplier
         r.string(); r.f32(); r.u8(); r.u8()
 
@@ -196,9 +210,14 @@ def parse(buf, off):
     # ---- IsoPlayer.load
     res["hoursSurvived"] = r.f64()
     res["zombieKills"] = r.i32()
-    for _ in range(r.u8()):               # worn items
-        r.string(); r.short()
-    r.short(); r.short()                  # primary / secondary hand
+    # Worn items and the two hands are stored as indices *into the inventory*, which
+    # lives back in the unparsed prefix -- so they are what couples the two halves.
+    res["worn"] = []
+    for _ in range(r.u8()):
+        loc = r.string()
+        res["worn"].append((loc, r.short()))
+    res["primaryHand"] = r.short()
+    res["secondaryHand"] = r.short()
     res["survivorKills"] = r.i32()
     for _ in range(5):                    # Nutrition
         r.f32()
